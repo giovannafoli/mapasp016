@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mapa Interativo - Cidades com DDD 016 (SP)</title>
+
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Estilização customizada para os tooltips (rótulos) do Leaflet */
+    .city-label {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(15, 23, 42, 0.15);
+      border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+      color: #0f172a;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 6px;
+      white-space: nowrap;
+    }
+
+    .city-label-polo {
+      background: rgba(190, 18, 60, 0.94);
+      border-color: rgba(255, 255, 255, 0.6);
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .leaflet-tooltip-top:before,
+    .leaflet-tooltip-bottom:before,
+    .leaflet-tooltip-left:before,
+    .leaflet-tooltip-right:before {
+      display: none;
+    }
+
+    /* Popup do Leaflet mais moderno */
+    .leaflet-popup-content-wrapper {
+      border-radius: 14px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .leaflet-popup-content {
+      margin: 0;
+      min-width: 220px;
+    }
+
+    /* Barra de rolagem sutil para a lista */
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen w-screen overflow-hidden flex flex-col md:flex-row">
+
+  <!-- Overlay escuro para mobile quando o painel lateral está aberto -->
+  <div
+    id="mobileOverlay"
+    class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-[900] hidden md:hidden transition-opacity"
+    aria-hidden="true"
+  ></div>
+
+  <!-- Painel Lateral (Sidebar) -->
+  <aside
+    id="sidebar"
+    class="fixed md:static inset-y-0 left-0 z-[1000] w-[86vw] max-w-sm md:w-80 lg:w-96 bg-white border-r border-slate-200 shadow-xl md:shadow-none flex flex-col transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-out h-full"
+  >
+    <!-- Cabeçalho do Painel -->
+    <div class="p-4 sm:p-5 border-b border-slate-200 bg-gradient-to-br from-slate-900 to-slate-800 text-white">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-200 border border-rose-400/30 mb-2">
+            <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+            74 municípios
+          </span>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight leading-snug">
+            Cidades com DDD 016 (SP)
+          </h1>
+          <p class="text-xs text-slate-300 mt-1">
+            Região Nordeste e Central do Estado de São Paulo
+          </p>
+        </div>
+
+        <!-- Botão fechar no mobile -->
+        <button
+          id="closeSidebarBtn"
+          type="button"
+          class="md:hidden p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
+          aria-label="Fechar lista de cidades"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Campo de Busca -->
+      <div class="mt-4 relative">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+        </svg>
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Buscar cidade..."
+          autocomplete="off"
+          class="w-full pl-9 pr-8 py-2 text-sm rounded-xl bg-white/95 text-slate-800 placeholder-slate-400 border border-transparent focus:border-sky-400 focus:ring-2 focus:ring-sky-400/30 outline-none transition"
+        />
+        <button
+          id="clearSearchBtn"
+          type="button"
+          class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
+          aria-label="Limpar busca"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Filtros -->
+      <div class="mt-3 grid grid-cols-2 gap-2">
+        <button
+          id="filterAllBtn"
+          type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-500 text-white shadow-sm"
+        >
+          Todas (74)
+        </button>
+        <button
+          id="filterPolosBtn"
+          type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-white/10 text-slate-200 hover:bg-white/20"
+        >
+          Principais polos (12)
+        </button>
+      </div>
+    </div>
+
+    <!-- Contador de resultados -->
+    <div class="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs text-slate-500">
+      <span id="resultsCount">Exibindo 74 cidades</span>
+      <span class="font-medium text-slate-400">Ordem alfabética</span>
+    </div>
+
+    <!-- Lista de Cidades -->
+    <ul id="cityList" class="flex-1 overflow-y-auto custom-scrollbar divide-y divide-slate-100 p-2 space-y-1">
+      <!-- Preenchido dinamicamente via JavaScript -->
+    </ul>
+  </aside>
+
+  <!-- Área Principal do Mapa -->
+  <main class="relative flex-1 h-full w-full">
+    <!-- Container do Mapa Leaflet -->
+    <div id="map" class="w-full h-full z-0"></div>
+
+    <!-- Barra Superior Flutuante de Controles -->
+    <div class="absolute top-3 left-3 right-3 md:left-4 md:right-4 z-[800] pointer-events-none flex flex-wrap items-center justify-between gap-2">
+      <!-- Botão para abrir o painel lateral no Mobile -->
+      <button
+        id="openSidebarBtn"
+        type="button"
+        class="md:hidden pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/95 backdrop-blur-md text-slate-800 text-xs font-semibold shadow-lg border border-slate-200/80 hover:bg-slate-50 active:scale-95 transition"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+        Lista (74)
+      </button>
+
+      <!-- Botões Rápidos de Visualização -->
+      <div class="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white/95 backdrop-blur-md p-1.5 rounded-2xl shadow-lg border border-slate-200/80 ml-auto md:ml-0">
+        <button
+          id="btnViewSP"
+          type="button"
+          class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition shadow-sm"
+        >
+          Ver Estado de SP
+        </button>
+        <button
+          id="btnFocusDDD16"
+          type="button"
+          class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200/80 transition"
+        >
+          Focar no DDD 16
+        </button>
+        <button
+          id="btnToggleLabels"
+          type="button"
+          class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200/80 transition"
+          title="Alternar exibição dos nomes das cidades no mapa"
+        >
+          Rótulos: Polos
+        </button>
+      </div>
+    </div>
+
+    <!-- Legenda Flutuante (Canto Inferior Direito) -->
+    <div class="absolute bottom-5 right-3 sm:right-4 z-[800] bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-slate-200/80 p-3 text-xs text-slate-700 max-w-[220px]">
+      <div class="font-bold text-slate-900 mb-2 flex items-center justify-between">
+        <span>Legenda</span>
+        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">DDD 016</span>
+      </div>
+      <div class="space-y-1.5">
+        <div class="flex items-center gap-2">
+          <span class="w-3.5 h-3.5 rounded-full bg-rose-700 border-2 border-white shadow-sm shrink-0"></span>
+          <span>Principais polos (12)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-sky-600 border-2 border-white shadow-sm shrink-0 ml-0.5"></span>
+          <span>Demais municípios (62)</span>
+        </div>
+        <div class="flex items-center gap-2 pt-1 border-t border-slate-100">
+          <span class="w-4 h-2.5 rounded-sm bg-sky-500/20 border border-dashed border-sky-600 shrink-0"></span>
+          <span>Área de cobertura DDD 16</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    /**
+     * Lista completa e exata das 74 cidades brasileiras com DDD 016 (Estado de São Paulo)
+     */
+    const PRINCIPAIS_POLOS = new Set([
+      "Ribeirão Preto",
+      "Franca",
+      "São Carlos",
+      "Araraquara",
+      "Sertãozinho",
+      "Matão",
+      "Jaboticabal",
+      "Batatais",
+      "Ibitinga",
+      "Taquaritinga",
+      "Ituverava",
+      "São Joaquim da Barra"
+    ]);
+
+    const CITIES_DDD_16 = [
+      { name: "Altinópolis", lat: -21.0236, lng: -47.3725 },
+      { name: "Américo Brasiliense", lat: -21.7250, lng: -48.1008 },
+      { name: "Aramina", lat: -20.0906, lng: -47.7861 },
+      { name: "Araraquara", lat: -21.7944, lng: -48.1756 },
+      { name: "Barrinha", lat: -21.1939, lng: -48.1636 },
+      { name: "Batatais", lat: -20.8911, lng: -47.5850 },
+      { name: "Boa Esperança do Sul", lat: -21.9922, lng: -48.3908 },
+      { name: "Borborema", lat: -21.6197, lng: -49.0736 },
+      { name: "Brodowski", lat: -20.9908, lng: -47.6592 },
+      { name: "Buritizal", lat: -20.1914, lng: -47.7081 },
+      { name: "Cajuru", lat: -21.2750, lng: -47.3042 },
+      { name: "Cândido Rodrigues", lat: -21.3256, lng: -48.6294 },
+      { name: "Cássia dos Coqueiros", lat: -21.2819, lng: -47.1700 },
+      { name: "Cravinhos", lat: -21.3400, lng: -47.7294 },
+      { name: "Cristais Paulista", lat: -20.3972, lng: -47.4203 },
+      { name: "Dobrada", lat: -21.5158, lng: -48.3936 },
+      { name: "Dourado", lat: -22.1000, lng: -48.3175 },
+      { name: "Dumont", lat: -21.2361, lng: -47.9733 },
+      { name: "Fernando Prestes", lat: -21.2647, lng: -48.6869 },
+      { name: "Franca", lat: -20.5386, lng: -47.4008 },
+      { name: "Gavião Peixoto", lat: -21.8389, lng: -48.4944 },
+      { name: "Guará", lat: -20.4283, lng: -47.8242 },
+      { name: "Guariba", lat: -21.3600, lng: -48.2283 },
+      { name: "Guatapará", lat: -21.4964, lng: -48.0378 },
+      { name: "Ibaté", lat: -21.9547, lng: -47.9967 },
+      { name: "Ibitinga", lat: -21.7581, lng: -48.8292 },
+      { name: "Igarapava", lat: -20.0383, lng: -47.7467 },
+      { name: "Ipuã", lat: -20.4381, lng: -48.0114 },
+      { name: "Itápolis", lat: -21.5956, lng: -48.8128 },
+      { name: "Itirapuã", lat: -20.6406, lng: -47.2189 },
+      { name: "Ituverava", lat: -20.3394, lng: -47.7806 },
+      { name: "Jaboticabal", lat: -21.2547, lng: -48.3222 },
+      { name: "Jardinópolis", lat: -21.0181, lng: -47.7639 },
+      { name: "Jeriquara", lat: -20.3114, lng: -47.5892 },
+      { name: "Luís Antônio", lat: -21.5503, lng: -47.7039 },
+      { name: "Matão", lat: -21.6033, lng: -48.3658 },
+      { name: "Miguelópolis", lat: -20.1794, lng: -48.0319 },
+      { name: "Monte Alto", lat: -21.2611, lng: -48.4958 },
+      { name: "Morro Agudo", lat: -20.7311, lng: -48.0578 },
+      { name: "Motuca", lat: -21.5081, lng: -48.1511 },
+      { name: "Nova Europa", lat: -21.7781, lng: -48.5608 },
+      { name: "Nuporanga", lat: -20.7253, lng: -47.7486 },
+      { name: "Orlândia", lat: -20.7200, lng: -47.8867 },
+      { name: "Patrocínio Paulista", lat: -20.6389, lng: -47.2817 },
+      { name: "Pedregulho", lat: -20.2569, lng: -47.4767 },
+      { name: "Pitangueiras", lat: -21.0094, lng: -48.2217 },
+      { name: "Pontal", lat: -21.0225, lng: -48.0372 },
+      { name: "Pradópolis", lat: -21.3594, lng: -48.0658 },
+      { name: "Restinga", lat: -20.6025, lng: -47.4828 },
+      { name: "Ribeirão Bonito", lat: -22.0669, lng: -48.1761 },
+      { name: "Ribeirão Corrente", lat: -20.4567, lng: -47.5900 },
+      { name: "Ribeirão Preto", lat: -21.1775, lng: -47.8103 },
+      { name: "Rifaina", lat: -20.0803, lng: -47.4214 },
+      { name: "Rincão", lat: -21.5867, lng: -48.0706 },
+      { name: "Sales Oliveira", lat: -20.7717, lng: -47.8381 },
+      { name: "Santa Cruz da Esperança", lat: -21.2908, lng: -47.4283 },
+      { name: "Santa Ernestina", lat: -21.4628, lng: -48.3914 },
+      { name: "Santa Lúcia", lat: -21.6853, lng: -48.0844 },
+      { name: "Santa Rosa de Viterbo", lat: -21.4728, lng: -47.3631 },
+      { name: "Santo Antônio da Alegria", lat: -21.0872, lng: -47.1481 },
+      { name: "São Carlos", lat: -22.0175, lng: -47.8908 },
+      { name: "São Joaquim da Barra", lat: -20.5811, lng: -47.8550 },
+      { name: "São José da Bela Vista", lat: -20.5931, lng: -47.6400 },
+      { name: "São Simão", lat: -21.4789, lng: -47.5508 },
+      { name: "Serra Azul", lat: -21.3106, lng: -47.5658 },
+      { name: "Serrana", lat: -21.2114, lng: -47.5956 },
+      { name: "Sertãozinho", lat: -21.1378, lng: -47.9903 },
+      { name: "Tabatinga", lat: -21.7167, lng: -48.6875 },
+      { name: "Taiaçu", lat: -21.1436, lng: -48.5131 },
+      { name: "Taiúva", lat: -21.1233, lng: -48.4514 },
+      { name: "Taquaral", lat: -21.0728, lng: -48.4050 },
+      { name: "Taquaritinga", lat: -21.4061, lng: -48.5047 },
+      { name: "Trabiju", lat: -22.0444, lng: -48.3303 },
+      { name: "Vista Alegre do Alto", lat: -21.1706, lng: -48.6281 }
+    ].map(city => ({
+      ...city,
+      isPolo: PRINCIPAIS_POLOS.has(city.name)
+    })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+    // Polígono aproximado de fallback para o contorno do Estado de São Paulo
+    const SP_FALLBACK_POLYGON = [
+      [-19.78, -50.95], [-20.05, -49.50], [-19.95, -48.00], [-20.15, -47.30],
+      [-21.15, -47.10], [-21.85, -46.55], [-22.65, -46.60], [-22.50, -44.70],
+      [-23.35, -44.70], [-23.80, -45.40], [-24.00, -46.30], [-24.75, -47.55],
+      [-25.25, -48.05], [-24.90, -48.80], [-24.15, -49.35], [-23.25, -49.75],
+      [-22.75, -50.70], [-22.60, -52.10], [-22.55, -53.10], [-21.30, -51.90],
+      [-20.80, -51.60], [-20.10, -51.00], [-19.78, -50.95]
+    ];
+
+    // Limites padrão do Estado de São Paulo
+    const SP_DEFAULT_BOUNDS = L.latLngBounds([-25.35, -53.15], [-19.75, -44.15]);
+
+    // Estado da aplicação
+    let currentFilter = 'all'; // 'all' | 'polos'
+    let searchTerm = '';
+    let selectedCityName = null;
+    let labelMode = 'polos'; // 'polos' | 'all' | 'none'
+    let spBounds = SP_DEFAULT_BOUNDS;
+    let ddd16Bounds = null;
+
+    const markersByName = new Map();
+
+    // Inicialização do mapa Leaflet
+    const map = L.map('map', {
+      zoomControl: false,
+      minZoom: 5,
+      maxZoom: 16
+    });
+
+    // Controle de zoom no canto inferior esquerdo
+    L.control.zoom({ position: 'bottomleft' }).addTo(map);
+
+    // Mapa base limpo (CartoDB Voyager)
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      subdomains: 'abcd',
+      maxZoom: 19
+    }).addTo(map);
+
+    // Inicia enquadrando o Estado de São Paulo inteiro
+    map.fitBounds(SP_DEFAULT_BOUNDS, { padding: [24, 24] });
+
+    /**
+     * Calcula o Convex Hull (Fecho Convexo) via algoritmo Monotone Chain
+     * para envolver suavemente as 74 cidades do DDD 016.
+     */
+    function computeConvexHull(points) {
+      const sorted = [...points].sort((a, b) => (a.lng === b.lng ? a.lat - b.lat : a.lng - b.lng));
+      const cross = (o, a, b) => (a.lng - o.lng) * (b.lat - o.lat) - (a.lat - o.lat) * (b.lng - o.lng);
+
+      const lower = [];
+      for (const p of sorted) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+          lower.pop();
+        }
+        lower.push(p);
+      }
+
+      const upper = [];
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        const p = sorted[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+          upper.pop();
+        }
+        upper.push(p);
+      }
+
+      upper.pop();
+      lower.pop();
+      return lower.concat(upper).map(p => [p.lat, p.lng]);
+    }
+
+    /**
+     * Carrega o contorno oficial do Estado de SP via API do IBGE (com fallback)
+     */
+    async function loadSaoPauloBorder() {
+      const ibgeUrl = 'https://servicodados.ibge.gov.br/api/v3/malhas/estados/35?formato=application/vnd.geo+json';
+      try {
+        const response = await fetch(ibgeUrl);
+        if (!response.ok) throw new Error('Falha ao carregar GeoJSON do IBGE');
+        const geojson = await response.json();
+
+        const spLayer = L.geoJSON(geojson, {
+          style: {
+            color: '#334155',
+            weight: 2,
+            opacity: 0.75,
+            fillColor: '#94a3b8',
+            fillOpacity: 0.08
+          },
+          interactive: false
+        }).addTo(map);
+
+        spLayer.bringToBack();
+        spBounds = spLayer.getBounds();
+        map.fitBounds(spBounds, { padding: [24, 24] });
+      } catch (err) {
+        console.warn('Usando polígono aproximado para o Estado de SP:', err.message);
+        const fallbackLayer = L.polygon(SP_FALLBACK_POLYGON, {
+          color: '#334155',
+          weight: 2,
+          opacity: 0.7,
+          fillColor: '#94a3b8',
+          fillOpacity: 0.08,
+          interactive: false
+        }).addTo(map);
+        fallbackLayer.bringToBack();
+        spBounds = fallbackLayer.getBounds();
+      }
+    }
+
+    /**
+     * Cria o polígono de cobertura do DDD 016 e os marcadores das 74 cidades
+     */
+    function initDDD16Layers() {
+      // 1. Convex Hull da região do DDD 016
+      const hullCoords = computeConvexHull(CITIES_DDD_16);
+      const hullPolygon = L.polygon(hullCoords, {
+        color: '#0284c7',
+        weight: 2,
+        dashArray: '6, 6',
+        opacity: 0.75,
+        fillColor: '#0ea5e9',
+        fillOpacity: 0.12,
+        interactive: false
+      }).addTo(map);
+
+      ddd16Bounds = hullPolygon.getBounds();
+
+      // 2. Marcadores das 74 cidades (demais municípios primeiro, polos por cima)
+      const orderedForMap = [
+        ...CITIES_DDD_16.filter(c => !c.isPolo),
+        ...CITIES_DDD_16.filter(c => c.isPolo)
+      ];
+
+      orderedForMap.forEach(city => {
+        const marker = L.circleMarker([city.lat, city.lng], {
+          radius: city.isPolo ? 8 : 5.5,
+          fillColor: city.isPolo ? '#be123c' : '#0284c7',
+          color: '#ffffff',
+          weight: city.isPolo ? 2.2 : 1.6,
+          opacity: 1,
+          fillOpacity: 0.92
+        }).addTo(map);
+
+        // Conteúdo do Popup em português
+        const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(city.name + ', SP, Brasil')}`;
+        const popupHtml = `
+          <div class="p-3.5 font-sans">
+            <div class="flex items-start justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-900 leading-tight">${city.name}</h3>
+              <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${city.isPolo ? 'bg-rose-100 text-rose-700' : 'bg-sky-100 text-sky-700'}">
+                DDD 016
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">
+              São Paulo (SP) ${city.isPolo ? '• <span class="text-rose-700 font-semibold">Polo Regional</span>' : ''}
+            </p>
+            <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+              <span>${city.lat.toFixed(4)}, ${city.lng.toFixed(4)}</span>
+            </div>
+            <a
+              href="${googleMapsUrl}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
+            >
+              Abrir no Google Maps
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              </svg>
+            </a>
+          </div>
+        `;
+
+        marker.bindPopup(popupHtml, { offset: [0, -4] });
+
+        // Tooltip (rótulo)
+        marker.bindTooltip(city.name, {
+          permanent: city.isPolo,
+          direction: 'top',
+          offset: [0, city.isPolo ? -9 : -6],
+          className: city.isPolo ? 'city-label city-label-polo' : 'city-label'
+        });
+
+        marker.on('click', () => {
+          selectCity(city.name, false);
+        });
+
+        markersByName.set(city.name, { marker, city });
+      });
+
+      updateLabelsVisibility();
+    }
+
+    /**
+     * Normaliza texto removendo acentos para busca instantânea
+     */
+    function normalizeText(str) {
+      return str
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+    }
+
+    /**
+     * Atualiza a lista lateral de cidades conforme busca e filtro
+     */
+    function renderCityList() {
+      const listEl = document.getElementById('cityList');
+      const countEl = document.getElementById('resultsCount');
+      const normSearch = normalizeText(searchTerm);
+
+      const filtered = CITIES_DDD_16.filter(city => {
+        if (currentFilter === 'polos' && !city.isPolo) return false;
+        if (normSearch && !normalizeText(city.name).includes(normSearch)) return false;
+        return true;
+      });
+
+      countEl.textContent = `Exibindo ${filtered.length} ${filtered.length === 1 ? 'cidade' : 'cidades'}`;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <li class="py-10 px-4 text-center text-sm text-slate-400">
+            Nenhuma cidade encontrada para "<span class="font-medium text-slate-600">${searchTerm}</span>".
+          </li>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(city => {
+        const isSelected = selectedCityName === city.name;
+        return `
+          <li>
+            <button
+              type="button"
+              data-city="${city.name}"
+              class="w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 transition ${
+                isSelected
+                  ? 'bg-sky-50 border border-sky-200 text-sky-900 shadow-sm'
+                  : 'hover:bg-slate-100/80 text-slate-700 border border-transparent'
+              }"
+            >
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${city.isPolo ? 'bg-rose-600' : 'bg-sky-500'}"></span>
+                <span class="text-sm font-medium truncate">${city.name}</span>
+              </div>
+              ${
+                city.isPolo
+                  ? '<span class="shrink-0 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">Polo</span>'
+                  : '<span class="shrink-0 text-[11px] text-slate-400">SP</span>'
+              }
+            </button>
+          </li>
+        `;
+      }).join('');
+
+      // Adiciona eventos de clique nos itens
+      listEl.querySelectorAll('button[data-city]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cityName = btn.getAttribute('data-city');
+          selectCity(cityName, true);
+          closeMobileSidebar();
+        });
+      });
+    }
+
+    /**
+     * Seleciona uma cidade, centraliza no mapa e abre o popup
+     */
+    function selectCity(cityName, shouldFly = true) {
+      const entry = markersByName.get(cityName);
+      if (!entry) return;
+
+      selectedCityName = cityName;
+      renderCityList();
+
+      if (shouldFly) {
+        map.flyTo([entry.city.lat, entry.city.lng], 11, {
+          duration: 0.85,
+          easeLinearity: 0.25
+        });
+      }
+
+      entry.marker.openPopup();
+    }
+
+    /**
+     * Alterna o modo de exibição dos rótulos no mapa: Polos -> Todas -> Ocultos
+     */
+    function updateLabelsVisibility() {
+      const btn = document.getElementById('btnToggleLabels');
+
+      markersByName.forEach(({ marker, city }) => {
+        marker.unbindTooltip();
+        const showPermanent =
+          labelMode === 'all' || (labelMode === 'polos' && city.isPolo);
+
+        if (showPermanent) {
+          marker.bindTooltip(city.name, {
+            permanent: true,
+            direction: 'top',
+            offset: [0, city.isPolo ? -9 : -6],
+            className: city.isPolo ? 'city-label city-label-polo' : 'city-label'
+          });
+        } else {
+          // Mantém tooltip apenas ao passar o mouse
+          marker.bindTooltip(city.name, {
+            permanent: false,
+            direction: 'top',
+            offset: [0, city.isPolo ? -9 : -6],
+            className: city.isPolo ? 'city-label city-label-polo' : 'city-label'
+          });
+        }
+      });
+
+      if (labelMode === 'polos') {
+        btn.textContent = 'Rótulos: Polos';
+      } else if (labelMode === 'all') {
+        btn.textContent = 'Rótulos: Todas';
+      } else {
+        btn.textContent = 'Rótulos: Ocultos';
+      }
+    }
+
+    // Controle do Drawer Mobile
+    const sidebarEl = document.getElementById('sidebar');
+    const overlayEl = document.getElementById('mobileOverlay');
+
+    function openMobileSidebar() {
+      sidebarEl.classList.remove('-translate-x-full');
+      overlayEl.classList.remove('hidden');
+    }
+
+    function closeMobileSidebar() {
+      sidebarEl.classList.add('-translate-x-full');
+      overlayEl.classList.add('hidden');
+    }
+
+    // Eventos de interface
+    document.getElementById('openSidebarBtn').addEventListener('click', openMobileSidebar);
+    document.getElementById('closeSidebarBtn').addEventListener('click', closeMobileSidebar);
+    overlayEl.addEventListener('click', closeMobileSidebar);
+
+    // Busca instantânea
+    const searchInput = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+
+    searchInput.addEventListener('input', (e) => {
+      searchTerm = e.target.value;
+      clearSearchBtn.classList.toggle('hidden', searchTerm.length === 0);
+      renderCityList();
+    });
+
+    clearSearchBtn.addEventListener('click', () => {
+      searchTerm = '';
+      searchInput.value = '';
+      clearSearchBtn.classList.add('hidden');
+      renderCityList();
+      searchInput.focus();
+    });
+
+    // Filtros "Todas (74)" e "Principais polos (12)"
+    const filterAllBtn = document.getElementById('filterAllBtn');
+    const filterPolosBtn = document.getElementById('filterPolosBtn');
+
+    function setFilter(filter) {
+      currentFilter = filter;
+      if (filter === 'all') {
+        filterAllBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-500 text-white shadow-sm';
+        filterPolosBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-white/10 text-slate-200 hover:bg-white/20';
+      } else {
+        filterPolosBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-rose-600 text-white shadow-sm';
+        filterAllBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-white/10 text-slate-200 hover:bg-white/20';
+      }
+      renderCityList();
+    }
+
+    filterAllBtn.addEventListener('click', () => setFilter('all'));
+    filterPolosBtn.addEventListener('click', () => setFilter('polos'));
+
+    // Botões rápidos de visualização no topo do mapa
+    document.getElementById('btnViewSP').addEventListener('click', () => {
+      map.flyToBounds(spBounds, { padding: [24, 24], duration: 0.9 });
+    });
+
+    document.getElementById('btnFocusDDD16').addEventListener('click', () => {
+      if (ddd16Bounds) {
+        map.flyToBounds(ddd16Bounds, { padding: [40, 40], duration: 0.9 });
+      }
+    });
+
+    document.getElementById('btnToggleLabels').addEventListener('click', () => {
+      if (labelMode === 'polos') labelMode = 'all';
+      else if (labelMode === 'all') labelMode = 'none';
+      else labelMode = 'polos';
+      updateLabelsVisibility();
+    });
+
+    // Inicialização geral
+    initDDD16Layers();
+    renderCityList();
+    loadSaoPauloBorder();
+  </script>
+</body>
+</html>
